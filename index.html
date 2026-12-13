@@ -125,6 +125,28 @@ input,select,textarea{font-family:inherit;}
   .app{grid-template-columns:1fr;grid-template-rows:64px auto 50vh auto;}
   .sidebar-left,.sidebar-right{border:none;border-bottom:1px solid var(--line);}
 }
+
+/* ---- v2: puntos, tramos, etiquetas, iconos de clima ---- */
+.lbl{background:rgba(16,20,26,.88);border:1px solid var(--line);color:var(--text);font-family:'IBM Plex Sans',sans-serif;font-size:11px;font-weight:600;padding:2px 6px;border-radius:2px;box-shadow:none;white-space:nowrap;}
+.lbl.leaflet-tooltip-top:before{border-top-color:var(--line);}
+.lbl.lbl-red{border-color:#E0463C;color:#fff;}
+.lbl-hide .lbl-low{display:none;}
+.wx-ico{width:28px;height:28px;border-radius:50%;background:var(--panel);border:2px solid currentColor;display:flex;align-items:center;justify-content:center;}
+.wx-ico svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.pt-item{display:flex;align-items:flex-start;gap:9px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;}
+.pt-item:hover{background:var(--panel-2);}
+.pt-chip{width:11px;height:11px;border-radius:50%;margin-top:3px;flex-shrink:0;}
+.pt-name{font-size:12.5px;font-weight:600;line-height:1.3;}
+.pt-meta{font-size:10.5px;color:var(--text-dim);margin-top:1px;}
+.pt-nomap{opacity:.7;}
+.legend-row{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:11px;color:var(--text-dim);}
+.legend-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0;}
+.legend-line{width:16px;height:0;border-top:4px solid #E0463C;flex-shrink:0;}
+.legend-wx{width:16px;height:16px;flex-shrink:0;}
+.legend-wx svg{width:16px;height:16px;stroke:var(--text-dim);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.popup-reco{font-size:12px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);max-width:240px;}
+.popup-ev{margin-bottom:8px;}
+.base-dark{filter:invert(1) hue-rotate(180deg) brightness(.72) contrast(.9) saturate(.5);}
 </style>
 </head>
 <body>
@@ -152,7 +174,7 @@ input,select,textarea{font-family:inherit;}
   <div class="sidebar-left">
     <div class="tabs">
       <div class="tab active" data-tab="evento">Registrar evento</div>
-      <div class="tab" data-tab="semaforo">Semáforo mensual</div>
+      <div class="tab" data-tab="semaforo">Semáforo base (referencia)</div>
     </div>
 
     <div class="tabpanel active" id="tab-evento">
@@ -166,8 +188,8 @@ input,select,textarea{font-family:inherit;}
           <select id="f-estado"></select>
         </div>
         <div class="field">
-          <label>Municipio / tramo (opcional)</label>
-          <input type="text" id="f-municipio" placeholder="Ej. Libramiento Norte">
+          <label>Lugar: ciudad, pueblo o tramo</label>
+          <input type="text" id="f-municipio" placeholder="Ej. Matías Romero">
         </div>
       </div>
       <div class="field">
@@ -195,27 +217,31 @@ input,select,textarea{font-family:inherit;}
       </div>
       <div class="row2">
         <div class="field">
-          <label>Latitud (opcional)</label>
+          <label>Latitud (para el mapa)</label>
           <input type="text" id="f-lat" placeholder="19.4326">
         </div>
         <div class="field">
-          <label>Longitud (opcional)</label>
+          <label>Longitud (para el mapa)</label>
           <input type="text" id="f-lng" placeholder="-99.1332">
         </div>
+      </div>
+      <div class="field">
+        <label>Recomendación para colaboradores</label>
+        <textarea id="f-reco" placeholder="Ej. Evitar el centro; no detenerse en el tramo."></textarea>
       </div>
       <div class="field">
         <label>Fuente / notas</label>
         <textarea id="f-notas" placeholder="Medio, cuenta, testigo, folio interno..."></textarea>
       </div>
       <button class="btn primary" id="btnAddEvent" style="width:100%;justify-content:center;padding:10px;">Agregar al mapa</button>
-      <div class="help">El peso del evento decae linealmente a 0 en 7 días. Los eventos vencidos quedan en el historial pero dejan de sumar al mapa de calor.</div>
+      <div class="help">El peso del evento decae linealmente a 0 en 7 días. Los eventos vencidos quedan en el historial pero dejan de verse en el mapa. Un evento sin latitud y longitud aparece en la lista pero no en el mapa.</div>
 
       <div class="section-title">Eventos activos (últimos 7 días)</div>
       <div class="eventlist" id="eventList"></div>
     </div>
 
     <div class="tabpanel" id="tab-semaforo">
-      <div class="help" style="margin-top:0;">Capa base mensual por estado (no decae). Valores de referencia — calíbralos con tus fuentes oficiales (SESNSP, fiscalías estatales, inteligencia propia).</div>
+      <div class="help" style="margin-top:0;">Referencia mensual por estado (no decae). Ya no pinta el mapa: el riesgo se muestra solo en los puntos y tramos. Calíbralo con tus fuentes oficiales (SESNSP, fiscalías estatales, inteligencia propia).</div>
       <div class="section-title">Estados</div>
       <div id="semaforoTable"></div>
     </div>
@@ -224,24 +250,23 @@ input,select,textarea{font-family:inherit;}
   <div class="main">
     <div id="map"></div>
     <div class="map-topinfo" id="mapInfo">
-      <b>Selecciona un estado</b><br>
-      <span style="color:var(--text-dim);">Haz clic en el mapa para ver el desglose de riesgo.</span>
+      <b>Puntos de riesgo activos</b><br>
+      <span style="color:var(--text-dim);">Haz clic en un punto o tramo para ver el motivo y la recomendación.</span>
     </div>
     <div class="map-legend">
-      <div style="font-size:11px;color:var(--text-dim);margin-bottom:4px;">Nivel de riesgo</div>
-      <div class="legend-scale">
-        <div style="background:var(--verde);"></div>
-        <div style="background:var(--amarillo);"></div>
-        <div style="background:var(--naranja);"></div>
-        <div style="background:var(--rojo);"></div>
-        <div style="background:var(--rojo-osc);"></div>
-      </div>
-      <div class="legend-labels"><span>Bajo</span><span>Alto</span></div>
+      <div style="font-size:11px;color:var(--text-dim);margin-bottom:6px;">Nivel de riesgo del punto</div>
+      <div class="legend-row"><span class="legend-dot" style="background:#E0463C;"></span>Rojo · severidad 4-5</div>
+      <div class="legend-row"><span class="legend-dot" style="background:var(--naranja);"></span>Naranja · severidad 3</div>
+      <div class="legend-row"><span class="legend-dot" style="background:var(--amarillo);"></span>Amarillo · severidad 1-2</div>
+      <div class="legend-row"><span class="legend-line"></span>Tramo carretero</div>
+      <div class="legend-row"><span class="legend-wx"><svg viewBox="0 0 24 24"><path d="M7 16a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9a3.5 3.5 0 0 1 .5 7H7z"/><path d="M9 19l-1 2M13 19l-1 2M17 19l-1 2"/></svg></span>Riesgo natural (clima)</div>
+      <div class="legend-row" style="margin-top:8px;"><label style="cursor:pointer;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="chkBase" checked> Mapa base (calles y ciudades)</label></div>
+      <div style="font-size:10px;color:var(--text-faint);margin-top:4px;">Etiquetas: siempre en rojos; en los demás con zoom.<br>Mapa base © OpenStreetMap</div>
     </div>
   </div>
 
   <div class="sidebar-right">
-    <div class="section-title">Ranking de riesgo hoy</div>
+    <div class="section-title">Puntos de riesgo activos</div>
     <div id="ranking"></div>
 
     <div class="section-title">Resumen ejecutivo</div>
@@ -442,12 +467,14 @@ const stateSelect = document.getElementById('f-estado');
 // ============ Cálculo de riesgo ============
 const DECAY_DAYS = 7;
 function eventWeight(ev){
+  if (ev.permanente) return ev.severidad;
   const days = (Date.now() - new Date(ev.fecha+'T12:00:00').getTime()) / 86400000;
   if (days < 0) return ev.severidad;
   if (days > DECAY_DAYS) return 0;
   return ev.severidad * (1 - days/DECAY_DAYS);
 }
 function isExpired(ev){
+  if (ev.permanente) return false;
   const days = (Date.now() - new Date(ev.fecha+'T12:00:00').getTime()) / 86400000;
   return days > DECAY_DAYS;
 }
@@ -489,18 +516,14 @@ function getCss(v){ return getComputedStyle(document.documentElement).getPropert
 // ============ Mapa Leaflet ============
 const map = L.map('map', {zoomControl:false, attributionControl:false}).setView([23.6, -102.5], 5);
 L.control.zoom({position:'bottomright'}).addTo(map);
+const baseTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, crossOrigin:true, className:'base-dark', opacity:0.9}).addTo(map);
+document.getElementById('chkBase').addEventListener('change', e=>{ if (e.target.checked) baseTiles.addTo(map).bringToBack(); else map.removeLayer(baseTiles); });
 
 let geoLayer;
 let markerLayer = L.layerGroup().addTo(map);
 
 function styleForFeature(feature){
-  const score = combinedScore(feature.properties.name);
-  return {
-    fillColor: scoreColor(score),
-    weight: 1,
-    color: '#0C1015',
-    fillOpacity: 0.72
-  };
+  return { fillColor:'#8D97A6', weight:1, color:'#4A5565', fillOpacity:0.07 };
 }
 
 function buildGeoLayer(){
@@ -510,56 +533,119 @@ function buildGeoLayer(){
     onEachFeature: (feature, layer) => {
       layer.on('click', () => selectState(feature.properties.name));
       layer.on('mouseover', () => layer.setStyle({weight:2, color: getCss('--accent')}));
-      layer.on('mouseout', () => layer.setStyle({weight:1, color:'#0C1015'}));
-      const score = combinedScore(feature.properties.name);
-      layer.bindPopup(`
-        <div class="popup-title">${feature.properties.name}</div>
-        <div class="popup-score">Riesgo: ${score}/100 · ${scoreLabel(score)}</div>
-      `);
+      layer.on('mouseout', () => layer.setStyle({weight:1, color:'#4A5565'}));
     }
   }).addTo(map);
+  geoLayer.bringToBack();
 }
 
+// ---- Utilidades de puntos (v2) ----
+const SEV_RED='#E0463C';
+function sevColor(sev){
+  if (sev>=4) return SEV_RED;
+  if (sev>=3) return getCss('--naranja');
+  return getCss('--amarillo');
+}
+function sevName(sev){ return sev>=4 ? 'Rojo' : (sev>=3 ? 'Naranja' : 'Amarillo'); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function placeName(ev){ return ev.lugar || ev.municipio || ev.estado; }
+function hasCoords(ev){ return Number.isFinite(ev.lat) && Number.isFinite(ev.lng); }
+function hasRoute(ev){ return Array.isArray(ev.ruta) && ev.ruta.length>=2; }
+function onMap(ev){ return hasCoords(ev) || hasRoute(ev); }
+function isWeather(ev){ return ev.tipo==='desastre'; }
+function weatherKind(ev){
+  if (ev.clima) return ev.clima;
+  const t=((ev.notas||'')+' '+(ev.lugar||'')).toLowerCase();
+  if (/helada|nieve|aguanieve|congel/.test(t)) return 'helada';
+  if (/viento|norte|rachas|tehuano/.test(t) && !/lluvia/.test(t)) return 'viento';
+  return 'lluvia';
+}
+const WX_SVG = {
+  lluvia:'<svg viewBox="0 0 24 24"><path d="M7 16a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9a3.5 3.5 0 0 1 .5 7H7z"/><path d="M9 19l-1 2M13 19l-1 2M17 19l-1 2"/></svg>',
+  viento:'<svg viewBox="0 0 24 24"><path d="M3 8h10a3 3 0 1 0-3-3"/><path d="M3 12h15a3 3 0 1 1-3 3"/><path d="M3 16h7"/></svg>',
+  helada:'<svg viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.8L12 6.3l2.5-2.5M9.5 20.2L12 17.7l2.5 2.5"/></svg>'
+};
+function routeMid(ruta){ return ruta[Math.floor(ruta.length/2)]; }
+
+let markerByEvent = {};
+function popupHtml(group){
+  return group.map(ev=>`
+    <div class="popup-ev">
+      <div class="popup-title">${esc(placeName(ev))}</div>
+      <div class="popup-score">${esc(ev.estado)} · ${esc(TIPO_LABELS[ev.tipo]||ev.tipo)}<br>${esc(ev.fecha)} · severidad ${ev.severidad}/5 · ${sevName(ev.severidad)}${ev.permanente?' · vigilancia permanente':''}</div>
+      <div style="font-size:12px;color:var(--text-dim);max-width:240px;">${esc(ev.notas||'')}</div>
+      ${ev.recomendacion? `<div class="popup-reco"><b>Recomendación:</b> ${esc(ev.recomendacion)}</div>`:''}
+    </div>`).join('');
+}
+function addLabel(layer, text, high){
+  layer.bindTooltip(esc(text), {permanent:true, direction:'top', offset:[0,-6], className:'lbl '+(high?'lbl-red':'lbl-low')});
+}
 function buildMarkers(){
   markerLayer.clearLayers();
-  events.forEach(ev=>{
-    if (!ev.lat || !ev.lng) return;
-    const w = eventWeight(ev);
-    const expired = w<=0;
-    const radius = 5 + (ev.severidad*1.8);
-    const m = L.circleMarker([ev.lat, ev.lng], {
-      radius: radius,
-      color: expired ? getCss('--text-faint') : getCss('--accent'),
-      weight: 1.5,
-      fillColor: expired ? '#333' : scoreColorForSeverity(ev.severidad),
-      fillOpacity: expired ? 0.25 : 0.85
-    });
-    m.bindPopup(`
-      <div class="popup-title">${TIPO_LABELS[ev.tipo]||ev.tipo}</div>
-      <div class="popup-score">${ev.estado}${ev.municipio? ' · '+ev.municipio:''}<br>${ev.fecha} · severidad ${ev.severidad}/5</div>
-      <div style="font-size:12px;color:var(--text-dim);max-width:220px;">${ev.notas||''}</div>
-    `);
-    markerLayer.addLayer(m);
+  markerByEvent = {};
+  const active = events.filter(ev=> eventWeight(ev)>0 && onMap(ev));
+  // agrupar eventos en el mismo punto (para no encimar etiquetas)
+  const groups = {};
+  active.forEach(ev=>{
+    const c = hasRoute(ev) ? routeMid(ev.ruta) : [ev.lat, ev.lng];
+    const key = (isWeather(ev)?'w':'p') + '|' + (hasRoute(ev)?'r'+ev.id:c[0].toFixed(2)+','+c[1].toFixed(2));
+    (groups[key] = groups[key] || {c, list:[]}).list.push(ev);
   });
+  Object.values(groups).sort((a,b)=> Math.max(...a.list.map(e=>e.severidad)) - Math.max(...b.list.map(e=>e.severidad))).forEach(g=>{
+    g.list.sort((a,b)=>b.severidad-a.severidad);
+    const top = g.list[0];
+    const w = eventWeight(top);
+    const color = sevColor(top.severidad);
+    const op = 0.45 + 0.5*Math.min(1, w/top.severidad);
+    const high = top.severidad>=4;
+    let main;
+    if (hasRoute(top)){
+      const line = L.polyline(top.ruta, {color, weight:5, opacity:op, dashArray: isWeather(top)?'8 7':null, lineCap:'round'});
+      line.bindPopup(popupHtml(g.list), {maxHeight:320});
+      markerLayer.addLayer(line);
+      const anchor = L.latLng(g.c);
+      if (isWeather(top)){
+        main = L.marker(anchor, {icon:L.divIcon({className:'', html:`<div class="wx-ico" style="color:${color};opacity:${op}">${WX_SVG[weatherKind(top)]||WX_SVG.lluvia}</div>`, iconSize:[28,28], iconAnchor:[14,14]})});
+      } else {
+        main = L.circleMarker(anchor, {radius:6, color:'#10141A', weight:1.5, fillColor:color, fillOpacity:0.95});
+      }
+      main.bindPopup(popupHtml(g.list), {maxHeight:320});
+    } else if (isWeather(top)){
+      main = L.marker(g.c, {icon:L.divIcon({className:'', html:`<div class="wx-ico" style="color:${color};opacity:${op}">${WX_SVG[weatherKind(top)]||WX_SVG.lluvia}</div>`, iconSize:[28,28], iconAnchor:[14,14]})});
+      main.bindPopup(popupHtml(g.list), {maxHeight:320});
+    } else {
+      main = L.circleMarker(g.c, {radius: 6 + top.severidad*1.6, color:'#10141A', weight:1.5, fillColor:color, fillOpacity:op});
+      main.bindPopup(popupHtml(g.list), {maxHeight:320});
+    }
+    let label = placeName(top);
+    if (g.list.length>1) label += ' (+'+(g.list.length-1)+')';
+    addLabel(main, label, high);
+    markerLayer.addLayer(main);
+    g.list.forEach(e=>{ markerByEvent[e.id]=main; });
+  });
+  applyLabelZoom();
 }
-function scoreColorForSeverity(sev){
-  if (sev>=5) return getCss('--rojo-osc');
-  if (sev>=4) return getCss('--rojo');
-  if (sev>=3) return getCss('--naranja');
-  if (sev>=2) return getCss('--amarillo');
-  return getCss('--verde');
+function applyLabelZoom(){
+  map.getContainer().classList.toggle('lbl-hide', map.getZoom() < 7);
+}
+map.on('zoomend', applyLabelZoom);
+function focusEvent(id){
+  const ev = events.find(e=>e.id===id);
+  const m = markerByEvent[id];
+  if (!ev || !m) return;
+  const c = hasRoute(ev) ? routeMid(ev.ruta) : [ev.lat, ev.lng];
+  map.flyTo(c, Math.max(map.getZoom(), 8), {duration:0.8});
+  setTimeout(()=> m.openPopup(), 850);
 }
 
 function selectState(name){
   selectedState = name;
-  const score = combinedScore(name);
-  const base = semaforo[name] ?? 30;
-  const rt = Math.round(realtimeScoreByState()[name] || 0);
-  const activeEvents = events.filter(e=> e.estado===name && !isExpired(e));
+  const act = events.filter(e=> e.estado===name && eventWeight(e)>0).sort((a,b)=>b.severidad-a.severidad);
+  const rows = act.slice(0,6).map(e=>`<div style="margin-top:3px;"><span style="color:${sevColor(e.severidad)};">●</span> ${esc(placeName(e))} <span style="color:var(--text-faint);">· sev. ${e.severidad}</span></div>`).join('');
   document.getElementById('mapInfo').innerHTML = `
     <b>${name}</b><br>
-    <span class="mono" style="color:${scoreColor(score)};font-size:15px;font-weight:600;">${score}/100 · ${scoreLabel(score)}</span><br>
-    <span style="color:var(--text-dim);font-size:11px;">Base mensual ${base} · Tiempo real ${rt} · ${activeEvents.length} evento(s) activo(s)</span>
+    <span style="color:var(--text-dim);font-size:11px;">${act.length} punto(s) activo(s) en los últimos 7 días</span>
+    ${rows || '<div style="color:var(--text-dim);font-size:11px;margin-top:3px;">Sin puntos de riesgo registrados.</div>'}
   `;
 }
 
@@ -589,19 +675,19 @@ function renderSemaforoTable(){
 function renderRanking(){
   const wrap = document.getElementById('ranking');
   wrap.innerHTML = '';
-  const scored = geoNames.map(n=>({name:n, score:combinedScore(n)})).sort((a,b)=>b.score-a.score);
-  scored.forEach((s,i)=>{
+  const act = events.filter(e=>eventWeight(e)>0).sort((a,b)=> (b.severidad-a.severidad) || (new Date(b.fecha)-new Date(a.fecha)));
+  if (!act.length){ wrap.innerHTML = '<div class="help">Sin puntos activos.</div>'; return; }
+  act.forEach(ev=>{
     const el = document.createElement('div');
-    el.className = 'rank-item';
+    el.className = 'pt-item' + (onMap(ev)?'':' pt-nomap');
     el.innerHTML = `
-      <div class="rank-pos">${i+1}</div>
-      <div class="rank-bar-wrap">
-        <div class="rank-name"><span>${s.name}</span><span class="rank-score">${s.score}</span></div>
-        <div class="rank-bar-bg"><div class="rank-bar-fill" style="width:${s.score}%;background:${scoreColor(s.score)};"></div></div>
-      </div>
-    `;
-    el.style.cursor='pointer';
-    el.addEventListener('click', ()=>{ selectState(s.name); map.setView(centroidOf(s.name), 6); });
+      <span class="pt-chip" style="background:${sevColor(ev.severidad)};"></span>
+      <div>
+        <div class="pt-name">${esc(placeName(ev))}</div>
+        <div class="pt-meta">${esc(ev.estado)} · ${esc(TIPO_LABELS[ev.tipo]||ev.tipo)} · sev. ${ev.severidad}${onMap(ev)?'':' · sin ubicación en el mapa'}</div>
+        <div class="pt-meta">${esc((ev.notas||'').slice(0,70))}${(ev.notas||'').length>70?'…':''}</div>
+      </div>`;
+    el.addEventListener('click', ()=>{ if (onMap(ev)) focusEvent(ev.id); else selectState(ev.estado); });
     wrap.appendChild(el);
   });
 }
@@ -627,8 +713,8 @@ function renderEventList(){
         <span class="ev-del" data-id="${ev.id}">eliminar</span>
       </div>
       <div class="ev-type">${TIPO_LABELS[ev.tipo]||ev.tipo} · sev. ${ev.severidad}${expired?' · vencido':''}</div>
-      ${ev.municipio? `<div style="color:var(--text-dim);font-size:11px;">${ev.municipio}</div>`:''}
-      ${ev.notas? `<div class="ev-notes">${ev.notas}</div>`:''}
+      <div style="color:var(--text-dim);font-size:11px;">${esc(placeName(ev))}${onMap(ev)?'':' · <i>sin ubicación en el mapa</i>'}</div>
+      ${ev.notas? `<div class="ev-notes">${esc(ev.notas)}</div>`:''}${ev.recomendacion? `<div class="ev-notes"><b>Recomendación:</b> ${esc(ev.recomendacion)}</div>`:''}
     `;
     card.querySelector('.ev-del').addEventListener('click', ()=>{
       events = events.filter(e=>e.id!==ev.id);
@@ -640,19 +726,22 @@ function renderEventList(){
 
 // ============ Resumen ejecutivo ============
 function renderSummary(){
-  const scored = geoNames.map(n=>({name:n, score:combinedScore(n)})).sort((a,b)=>b.score-a.score);
-  const top5 = scored.slice(0,5);
-  const activeEvents = events.filter(e=>!isExpired(e)).sort((a,b)=> new Date(b.fecha)-new Date(a.fecha)).slice(0,6);
+  const act = events.filter(e=>eventWeight(e)>0).sort((a,b)=> (b.severidad-a.severidad) || (new Date(b.fecha)-new Date(a.fecha)));
+  const line = ev => `- ${placeName(ev)} (${ev.estado}) · ${ev.fecha} · ${TIPO_LABELS[ev.tipo]||ev.tipo}, sev. ${ev.severidad}/5. ${ev.notas||''}` + (ev.recomendacion? `\n  Recomendación: ${ev.recomendacion}`:'');
   let txt = `MONITOR NACIONAL DE RIESGOS — ${fmtDate(new Date())}\n`;
   txt += `Beistand Seguridad e Investigaciones\n\n`;
-  txt += `ZONAS DE MAYOR RIESGO HOY:\n`;
-  top5.forEach((s,i)=>{ txt += `${i+1}. ${s.name} — ${s.score}/100 (${scoreLabel(s.score)})\n`; });
-  txt += `\nEVENTOS RECIENTES RELEVANTES:\n`;
-  if (activeEvents.length===0) txt += `Sin eventos activos registrados en los últimos 7 días.\n`;
-  activeEvents.forEach(ev=>{
-    txt += `- ${ev.fecha} · ${ev.estado}${ev.municipio?' ('+ev.municipio+')':''}: ${TIPO_LABELS[ev.tipo]||ev.tipo}, severidad ${ev.severidad}/5. ${ev.notas||''}\n`;
-  });
-  txt += `\nRecomendación operativa: evitar o reforzar protocolos de traslado/entrega en zonas con nivel Alto o Crítico. Verificar rutas alternas antes de despachar unidades.`;
+  const rojos = act.filter(e=>e.severidad>=4 && !isWeather(e));
+  const resto = act.filter(e=>e.severidad<4 && !isWeather(e));
+  const nat = act.filter(isWeather);
+  txt += `PUNTOS EN ROJO (severidad 4-5):\n`;
+  txt += rojos.length ? rojos.map(line).join('\n')+'\n' : 'Sin puntos en rojo.\n';
+  txt += `\nPUNTOS EN NARANJA / AMARILLO:\n`;
+  txt += resto.length ? resto.map(line).join('\n')+'\n' : 'Sin puntos.\n';
+  txt += `\nRIESGOS NATURALES:\n`;
+  txt += nat.length ? nat.map(line).join('\n')+'\n' : 'Sin alertas.\n';
+  const sin = act.filter(e=>!onMap(e));
+  if (sin.length) txt += `\nSIN UBICACIÓN EN EL MAPA: ${sin.map(placeName).join(', ')}\n`;
+  txt += `\nRecomendación general: evitar o reforzar protocolos de traslado en los puntos y tramos señalados. Verificar rutas alternas antes de despachar unidades.`;
   document.getElementById('summaryBox').textContent = txt;
 }
 
@@ -682,19 +771,22 @@ document.getElementById('btnAddEvent').addEventListener('click', ()=>{
   const municipio = document.getElementById('f-municipio').value.trim();
   const tipo = document.getElementById('f-tipo').value;
   const notas = document.getElementById('f-notas').value.trim();
+  const reco = document.getElementById('f-reco').value.trim();
   const latVal = document.getElementById('f-lat').value.trim();
   const lngVal = document.getElementById('f-lng').value.trim();
   if (!fecha || !estado){ alert('Indica al menos fecha y estado.'); return; }
   const ev = {
     id: 'e' + Date.now(),
-    fecha, estado, municipio, tipo, severidad: currentSev, notas,
+    fecha, estado, municipio, lugar: municipio, tipo, severidad: currentSev, notas, recomendacion: reco,
     fuente: '', 
     lat: latVal ? parseFloat(latVal) : null,
     lng: lngVal ? parseFloat(lngVal) : null
   };
+  if (!Number.isFinite(ev.lat) || !Number.isFinite(ev.lng)) alert('Sin latitud y longitud el evento quedará en la lista pero no aparecerá en el mapa.');
   events.push(ev);
   document.getElementById('f-municipio').value='';
   document.getElementById('f-notas').value='';
+  document.getElementById('f-reco').value='';
   document.getElementById('f-lat').value='';
   document.getElementById('f-lng').value='';
   refreshAll();
@@ -722,7 +814,7 @@ document.getElementById('btnExportSummary').addEventListener('click', ()=>{
 });
 
 document.getElementById('btnExportImg').addEventListener('click', ()=>{
-  html2canvas(document.querySelector('.app'), {backgroundColor:'#10141A'}).then(canvas=>{
+  html2canvas(document.querySelector('.app'), {backgroundColor:'#10141A', useCORS:true}).then(canvas=>{
     const link = document.createElement('a');
     link.download = `monitor_riesgos_${new Date().toISOString().slice(0,10)}.png`;
     link.href = canvas.toDataURL();
@@ -746,7 +838,7 @@ document.getElementById('loadJson').addEventListener('change', (e)=>{
   reader.onload = (ev)=>{
     try{
       const data = JSON.parse(ev.target.result);
-      if (data.events) events = data.events;
+      if (data.events){ events = data.events; events.forEach(ev=>{ ev.estado = matchGeoName(ev.estado); if (ev.lat!=null) ev.lat=parseFloat(ev.lat); if (ev.lng!=null) ev.lng=parseFloat(ev.lng); }); }
       if (data.semaforo) semaforo = data.semaforo;
       renderSemaforoTable();
       refreshAll();
